@@ -1,0 +1,6 @@
+{
+  "name": "The Lost & Found Detective",
+  "description": "AI-powered Lost & Found platform that analyzes item photos, descriptions, and metadata to match lost belongings with found reports and verify ownership securely.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
