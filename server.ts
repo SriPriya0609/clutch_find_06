@@ -1,9 +1,9 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import {
   createRateLimiter,
   requireVerifiedAuth,
@@ -21,8 +21,20 @@ import type { ItemScoreInput } from './server/scoring.ts';
 dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+function resolveUploadsDir(): string {
+  const localDir = path.resolve(process.cwd(), 'uploads');
+  try {
+    fs.mkdirSync(localDir, { recursive: true });
+    return localDir;
+  } catch {
+    const tmpDir = path.join(os.tmpdir(), 'lost-found-detective-uploads');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return tmpDir;
+  }
+}
+
+const UPLOADS_DIR = resolveUploadsDir();
 
 function detectImageExtension(buffer: Buffer): { ext: string; mime: string } | null {
   if (buffer.length < 12) return null;
@@ -231,14 +243,22 @@ export async function createApp() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
+  const runningViaTsx = process.execArgv.some((a) => a.includes('tsx'));
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.K_SERVICE) ||
+    (!runningViaTsx && hasDist && process.env.VITEST !== 'true');
+
+  if (!isProd && process.env.VITEST !== 'true') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
+  } else if (hasDist) {
     app.use(express.static(distDir));
     app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
